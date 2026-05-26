@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HACS Mantenimiento</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+<meta name="theme-color" content="#002b66">
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-storage-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="qrcode.local.js"></script>
+<script src="seed_equipos.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><img src="logo.png"><div><b>HACS</b><span>Mantenimiento</span></div></div>
+    <button class="nav active" onclick="show('dashboard',this)">Dashboard</button>
+    <button class="nav" onclick="show('equipos',this)">Equipos</button>
+    <button class="nav" onclick="show('programar',this)">Programar Mtto</button>
+    <button class="nav" onclick="show('registrar',this)">Registrar Mtto</button>
+    <button class="nav" onclick="show('ots',this)">Órdenes de Trabajo</button>
+    <button class="nav" onclick="show('historial',this)">Historial</button>
+    <button class="nav" onclick="show('reportes',this)">Reportes</button>
+    <button class="nav" onclick="show('config',this)">Configuración</button>
+    <div class="userbox"><label>Usuario / Técnico</label><input id="usuarioActual" placeholder="Nombre" onchange="guardarUsuario()"><small id="syncStatus">Conectando...</small></div>
+  </aside>
+  <main>
+    <header class="topbar"><div><h1>Hospital Ángeles Centro Sur</h1><p>Sistema de Mantenimiento</p></div><div id="clock"></div></header>
+
+    <section id="dashboard" class="page active">
+      <div class="grid cards">
+        <div class="card metric blue"><span>Equipos</span><b id="mEquipos">0</b></div>
+        <div class="card metric green"><span>Mantenimientos</span><b id="mMtto">0</b></div>
+        <div class="card metric amber"><span>Próximos</span><b id="mProx">0</b></div>
+        <div class="card metric red"><span>Vencidos</span><b id="mVenc">0</b></div>
+      </div>
+      <div class="grid two"><div class="card"><h3>Avance general</h3><canvas id="chartEstado"></canvas></div><div class="card"><h3>Mantenimientos por mes</h3><canvas id="chartMes"></canvas></div></div>
+      <div class="card"><h3>Próximos / vencidos</h3><table><thead><tr><th>Código</th><th>Equipo</th><th>Área</th><th>Próximo</th><th>Estado</th></tr></thead><tbody id="tablaProximos"></tbody></table></div>
+    </section>
+
+    <section id="equipos" class="page"><div class="card"><h2>Equipos</h2><div class="toolbar"><input id="buscarEquipo" placeholder="Buscar equipo, código o área" oninput="render()"><button onclick="abrirEquipo()">Agregar equipo</button><button onclick="cargarSeed()">Cargar equipos Excel</button><button onclick="exportarExcel()">Exportar Excel dinámico</button></div><table><thead><tr><th>Código</th><th>Equipo</th><th>Área</th><th>Ubicación</th><th>Próximo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="tablaEquipos"></tbody></table></div></section>
+
+    <section id="programar" class="page"><div class="card"><h2>Programar mantenimiento sin registrar</h2><form onsubmit="programarMtto(event)" class="formgrid"><select id="progEquipo" required></select><input id="progFecha" type="date" required><select id="progTipo"><option>Preventivo</option><option>Correctivo</option><option>Predictivo</option><option>Otro</option></select><input id="progResp" placeholder="Responsable"><textarea id="progObs" placeholder="Observaciones"></textarea><button>Guardar programación</button></form></div><div class="card"><h3>Programaciones</h3><table><thead><tr><th>Fecha</th><th>Equipo</th><th>Tipo</th><th>Responsable</th><th>Estado</th><th></th></tr></thead><tbody id="tablaProgramaciones"></tbody></table></div></section>
+
+    <section id="registrar" class="page"><div class="card"><h2>Registrar mantenimiento</h2><form onsubmit="registrarMtto(event)" class="formgrid"><select id="mttoEquipo" required></select><input id="mttoFecha" type="date" required><input id="mttoProximo" type="date" title="Próximo mantenimiento"><select id="mttoTipo"><option>Preventivo</option><option>Correctivo</option><option>Predictivo</option><option>Otro</option></select><input id="mttoTecnico" placeholder="Realizado por"><textarea id="mttoObs" placeholder="Trabajo realizado / observaciones"></textarea><input id="mttoFotos" type="file" accept="image/*" capture="environment" multiple><button>Guardar mantenimiento</button></form></div></section>
+
+    <section id="ots" class="page"><div class="card"><h2>Generar OT</h2><form onsubmit="crearOT(event)" class="formgrid"><select id="otEquipo" required></select><input id="otFecha" type="date" required><select id="otPrioridad"><option>Normal</option><option>Alta</option><option>Urgente</option></select><input id="otSolicita" placeholder="Solicita"><textarea id="otDesc" placeholder="Descripción del trabajo" required></textarea><button>Crear OT</button></form></div><div class="card"><h3>Órdenes de trabajo</h3><table><thead><tr><th>OT</th><th>Fecha</th><th>Equipo</th><th>Prioridad</th><th>Estatus</th><th></th></tr></thead><tbody id="tablaOT"></tbody></table></div></section>
+
+    <section id="historial" class="page"><div class="card"><h2>Historial de mantenimientos</h2><div class="toolbar"><select id="histEquipo" onchange="render()"><option value="">Todos los equipos</option></select><input id="histMes" type="month" onchange="render()"></div><table><thead><tr><th>Fecha</th><th>Hora</th><th>Equipo</th><th>Tipo</th><th>Técnico</th><th>Próximo</th><th>Fotos</th><th>Observaciones</th></tr></thead><tbody id="tablaHistorial"></tbody></table></div></section>
+
+    <section id="reportes" class="page"><div class="card"><h2>Reportes</h2><div class="toolbar"><select id="repEquipo"><option value="">Todos los equipos</option></select><input id="repMes" type="month"><button onclick="generarReporte()">Generar reporte</button><button onclick="window.print()">Imprimir / PDF</button><button onclick="exportarExcel()">Exportar Excel</button></div><div id="reporteOut"></div></div></section>
+
+    <section id="config" class="page"><div class="card"><h2>Áreas manuales</h2><div class="toolbar"><input id="nuevaArea" placeholder="Nombre del área"><button onclick="agregarArea()">Agregar área</button></div><div id="listaAreas"></div></div><div class="card"><h2>Estado Firebase</h2><p id="firebaseInfo"></p><button onclick="cargarSeed()">Sincronizar equipos del Excel a Firebase</button></div></section>
+  </main>
+</div>
+<dialog id="modal"><div id="modalBody"></div><button onclick="modal.close()">Cerrar</button></dialog>
+<script src="app.js"></script>
+</body>
+</html>
